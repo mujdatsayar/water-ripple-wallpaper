@@ -1,0 +1,21 @@
+# Windows
+Thumbs.db
+desktop.ini
+
+# macOS
+.DS_Store
+._*
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# Local scratch
+_to_delete/
+su/
+test-wallpaper.*
+
+# local helper scripts
+fix.command
+publish.command

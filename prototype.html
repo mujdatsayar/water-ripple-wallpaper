@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Water Ripple — Browser Prototype</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#0b0d10;
+    font-family:"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,sans-serif;
+    -webkit-user-select:none;user-select:none}
+  #gl{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+  #err{position:fixed;inset:0;display:none;place-items:center;padding:40px;color:#ffb4b4;
+    background:#14161a;font:13px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow:auto;z-index:99}
+
+  #panel{position:fixed;top:16px;right:16px;width:312px;max-height:calc(100vh - 32px);
+    display:flex;flex-direction:column;z-index:10;
+    background:rgba(19,21,26,.74);backdrop-filter:blur(30px) saturate(170%);
+    -webkit-backdrop-filter:blur(30px) saturate(170%);
+    border:1px solid rgba(255,255,255,.10);border-radius:14px;
+    box-shadow:0 20px 64px -14px rgba(0,0,0,.75),0 0 0 .5px rgba(255,255,255,.05) inset;
+    color:#e8eaed;transition:transform .3s cubic-bezier(.4,0,.2,1),opacity .2s}
+  #panel.hid{transform:translateX(calc(100% + 26px));opacity:0;pointer-events:none}
+  #head{display:flex;align-items:center;gap:9px;padding:12px 13px;
+    border-bottom:1px solid rgba(255,255,255,.07);flex:0 0 auto}
+  #head b{font-size:12.5px;font-weight:600;letter-spacing:.2px;flex:1;white-space:nowrap}
+  .dot{width:7px;height:7px;border-radius:50%;background:#4ea3ff;box-shadow:0 0 10px #4ea3ff;flex:0 0 auto}
+  #fps{font:10px ui-monospace,Consolas,monospace;color:#798296;letter-spacing:.2px;white-space:nowrap}
+  #body{overflow-y:auto;overscroll-behavior:contain;padding:2px 0 8px}
+  #body::-webkit-scrollbar{width:8px}
+  #body::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:9px;border:2px solid transparent;background-clip:padding-box}
+
+  .grp{padding:11px 14px 2px}
+  .grp>h4{margin:0 0 9px;font-size:9.5px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#6d7687}
+  .row{margin-bottom:11px}
+  .lab{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px;font-size:11.5px;color:#c4cad5}
+  .lab i{font-style:normal;font:10px ui-monospace,Consolas,monospace;color:#8d95a5;
+    background:rgba(255,255,255,.06);padding:1.5px 5px;border-radius:4px;white-space:nowrap}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:15px;background:none;cursor:pointer;margin:0;display:block}
+  input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:3px;background:rgba(255,255,255,.15)}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;
+    background:#eef1f6;margin-top:-4.5px;box-shadow:0 1px 4px rgba(0,0,0,.6);transition:transform .12s,background .12s}
+  input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.25)}
+  input[type=range]:active::-webkit-slider-thumb{background:#4ea3ff;transform:scale(1.35)}
+
+  .btns{display:flex;gap:6px;padding:2px 14px 10px}
+  button,label.fbtn{flex:1;min-width:0;font-family:inherit;font-size:11px;font-weight:500;color:#e0e4ea;
+    background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.09);border-radius:8px;
+    padding:7px 6px;cursor:pointer;text-align:center;transition:background .13s,border-color .13s;white-space:nowrap;overflow:hidden}
+  button:hover,label.fbtn:hover{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.19)}
+  button:active{background:rgba(78,163,255,.3)}
+  button.on{background:rgba(78,163,255,.24);border-color:rgba(78,163,255,.48);color:#cfe6ff}
+  #close{flex:0 0 auto;width:22px;height:22px;padding:0;font-size:14px;line-height:1;border-radius:6px}
+  #file{display:none}
+  .presets{display:flex;gap:5px;padding:0 14px 11px}
+  .presets button{font-size:10.5px;padding:6px 3px}
+  #tip{padding:2px 14px 13px;font-size:10.5px;line-height:1.6;color:#6a7180}
+  #tip b{color:#98a1b2;font-weight:600}
+  #tgl{position:fixed;top:16px;right:16px;z-index:11;width:36px;height:36px;border-radius:10px;
+    display:grid;place-items:center;font-size:14px;background:rgba(19,21,26,.74);
+    backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+    border:1px solid rgba(255,255,255,.10);color:#e0e4ea;cursor:pointer;opacity:0;
+    pointer-events:none;transition:opacity .22s}
+  #tgl.show{opacity:1;pointer-events:auto}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="err"></div>
+<div id="tgl">☰</div>
+
+<div id="panel">
+  <div id="head"><span class="dot"></span><b>Water Ripple</b><span id="fps">—</span><button id="close">×</button></div>
+  <div id="body">
+
+    <div class="grp"><h4>Wave</h4>
+      <div class="row"><div class="lab"><span>Wave strength</span><i id="v_amp"></i></div>
+        <input type="range" id="amp" min="0.02" max="1.5" step="0.01"></div>
+      <div class="row"><div class="lab"><span>Drop size</span><i id="v_rad"></i></div>
+        <input type="range" id="rad" min="0.01" max="0.16" step="0.002"></div>
+      <div class="row"><div class="lab"><span>Ring count</span><i id="v_rings"></i></div>
+        <input type="range" id="rings" min="1" max="6" step="0.1"></div>
+      <div class="row"><div class="lab"><span>Spread speed</span><i id="v_spd"></i></div>
+        <input type="range" id="spd" min="20" max="240" step="2"></div>
+      <div class="row"><div class="lab"><span>Decay time</span><i id="v_tau"></i></div>
+        <input type="range" id="tau" min="0.4" max="15" step="0.1"></div>
+      <div class="row"><div class="lab"><span>Organic warp</span><i id="v_wrp"></i></div>
+        <input type="range" id="wrp" min="0" max="1" step="0.01"></div>
+    </div>
+
+    <div class="grp"><h4>Look</h4>
+      <div class="row"><div class="lab"><span>Refraction (distortion)</span><i id="v_ref"></i></div>
+        <input type="range" id="ref" min="0" max="140" step="1"></div>
+      <div class="row"><div class="lab"><span>Emboss / shading</span><i id="v_emb"></i></div>
+        <input type="range" id="emb" min="0" max="2.5" step="0.01"></div>
+      <div class="row"><div class="lab"><span>Specular highlight</span><i id="v_spc"></i></div>
+        <input type="range" id="spc" min="0" max="1.5" step="0.01"></div>
+      <div class="row"><div class="lab"><span>Chromatic aberration</span><i id="v_chr"></i></div>
+        <input type="range" id="chr" min="0" max="1" step="0.01"></div>
+      <div class="row"><div class="lab"><span>Surface hardness</span><i id="v_hs"></i></div>
+        <input type="range" id="hs" min="0.15" max="4" step="0.05"></div>
+      <div class="row"><div class="lab"><span>Light angle</span><i id="v_lit"></i></div>
+        <input type="range" id="lit" min="0" max="360" step="1"></div>
+      <div class="row"><div class="lab"><span>Effect opacity</span><i id="v_opa"></i></div>
+        <input type="range" id="opa" min="0" max="1" step="0.01"></div>
+    </div>
+
+    <div class="grp"><h4>Performance</h4>
+      <div class="row"><div class="lab"><span>Detail (simulation grid)</span><i id="v_grid"></i></div>
+        <input type="range" id="grid" min="256" max="1152" step="32"></div>
+      <div class="row"><div class="lab"><span>FPS cap</span><i id="v_fpsc"></i></div>
+        <input type="range" id="fpsc" min="24" max="144" step="1"></div>
+      <div class="row"><div class="lab"><span>Idle sleep</span><i id="v_idl"></i></div>
+        <input type="range" id="idl" min="1" max="30" step="1"></div>
+    </div>
+
+    <div class="grp"><h4>Presets</h4></div>
+    <div class="presets">
+      <button data-p="video">Reference</button>
+      <button data-p="soft">Soft</button>
+      <button data-p="water">Wet</button>
+      <button data-p="calm">Calm</button>
+    </div>
+
+    <div class="btns">
+      <label class="fbtn" for="file">Load wallpaper</label>
+      <button id="auto">Auto drop</button>
+    </div>
+    <div class="btns">
+      <button id="copy">Copy settings</button>
+      <button id="reset" style="flex:0 0 72px">Reset</button>
+    </div>
+    <input type="file" id="file" accept="image/*">
+    <div id="tip">Click anywhere → a ripple spreads from that point. Drag &amp; drop your own image to use it as the wallpaper. <b>H</b> toggles this panel.</div>
+  </div>
+</div>
+
+<!-- Single-file prototype: no embedded background, load your own image from the panel. -->
+<script>window.BG_DATA="";</script>
+
+<script>
+"use strict";
+/* ==========================================================================
+   Water Ripple — WebGL2 height-field wave simulation
+   No libraries, single file. Works with Lively Wallpaper / WebView2.
+
+   Design note: the simulation grid is INDEPENDENT of screen resolution,
+   so wavelength and speed look identical at 1080p and at 4K.
+   ========================================================================== */
+
+const cv = document.getElementById('gl');
+const gl = cv.getContext('webgl2', {antialias:false, alpha:false, depth:false, stencil:false,
+                                    powerPreference:'high-performance'});
+function fatal(m){ const e=document.getElementById('err'); e.style.display='grid'; e.textContent=m; throw new Error(m); }
+if(!gl) fatal('WebGL2 is not supported.');
+if(!gl.getExtension('EXT_color_buffer_float')) fatal('EXT_color_buffer_float is missing (float render targets are required).');
+const SIM_FILTER = gl.getExtension('OES_texture_float_linear') ? gl.LINEAR : gl.NEAREST;
+
+/* ---------------- settings ---------------- */
+const DEFAULTS = {
+  amp:0.42, rad:0.055, rings:3.0, spd:60, tau:3.8, wrp:0.40,
+  ref:34, emb:1.00, spc:0.28, chr:0.14, hs:1.20, lit:115, opa:1.0,
+  grid:768, fpsc:60, idl:12
+};
+const PRESETS = {
+  video:{amp:0.40, rad:0.060, rings:4.0, spd:50, tau:5.5, wrp:0.55, ref:20, emb:1.30, spc:0.20, chr:0.05, hs:1.5, lit:100, opa:1.0, grid:896},
+  soft: {amp:0.34, rad:0.058, rings:2.5, spd:62, tau:4.2, wrp:0.42, ref:30, emb:0.90, spc:0.22, chr:0.11, hs:1.1, lit:115, opa:1.0, grid:768},
+  water:{amp:0.70, rad:0.042, rings:3.5, spd:95, tau:3.2, wrp:0.16, ref:85, emb:0.60, spc:0.85, chr:0.50, hs:1.8, lit:130, opa:1.0, grid:640},
+  calm: {amp:0.24, rad:0.072, rings:2.0, spd:42, tau:6.5, wrp:0.62, ref:16, emb:0.60, spc:0.10, chr:0.04, hs:0.9, lit:110, opa:0.9, grid:768}
+};
+const S = Object.assign({}, DEFAULTS);
+
+/* loop state — declared here because wake() is also called during init */
+let running=false, lastFrame=0, lastActivity=performance.now(), frames=0, fpsT=0, tStart=performance.now();
+
+const C2   = 0.42;    // keep fixed: explicit scheme stability limit is 0.5
+const VISC = 0.0045;   // viscous damping — melts sharp peaks
+const REF_GRID = 576; // reference grid; speed is normalised against it
+
+/* ---------------- shader helpers ---------------- */
+function sh(t, src){
+  const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
+  if(!gl.getShaderParameter(s, gl.COMPILE_STATUS))
+    fatal('Shader error:\n'+gl.getShaderInfoLog(s)+'\n\n'+
+          src.split('\n').map((l,i)=>String(i+1).padStart(3)+'| '+l).join('\n'));
+  return s;
+}
+function prog(fs){
+  const p = gl.createProgram();
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, VS));
+  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p, gl.LINK_STATUS)) fatal('Link error:\n'+gl.getProgramInfoLog(p));
+  const u={}, n=gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for(let i=0;i<n;i++){ const nm=gl.getActiveUniform(p,i).name.replace(/\[0\]$/,''); u[nm]=gl.getUniformLocation(p,nm); }
+  return {p,u};
+}
+
+const VS = `#version 300 es
+out vec2 vUv;
+void main(){
+  vec2 p = vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2));
+  vUv = p;
+  gl_Position = vec4(p*2.0-1.0, 0.0, 1.0);
+}`;
+
+/* ---------------- 1) SIMULATION ---------------- */
+const FS_SIM = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec2 outH;
+
+uniform sampler2D uPrev;    // .r = h(t)  .g = h(t-1)
+uniform vec2  uTexel;
+uniform float uC2, uDamp, uVisc;
+uniform vec2  uAspect;
+uniform vec4  uDrops[8];    // xy=uv  z=radius  w=strength
+uniform int   uDropCount;
+uniform float uRings;       // number of rings in the drop profile
+
+void main(){
+  vec2 c = texture(uPrev, vUv).rg;
+  float h = c.r, hp = c.g;
+
+  float l  = texture(uPrev, vUv + vec2(-uTexel.x, 0.0)).r;
+  float r  = texture(uPrev, vUv + vec2( uTexel.x, 0.0)).r;
+  float d  = texture(uPrev, vUv + vec2(0.0, -uTexel.y)).r;
+  float u  = texture(uPrev, vUv + vec2(0.0,  uTexel.y)).r;
+  float lu = texture(uPrev, vUv + vec2(-uTexel.x,  uTexel.y)).r;
+  float ru = texture(uPrev, vUv + vec2( uTexel.x,  uTexel.y)).r;
+  float ld = texture(uPrev, vUv + vec2(-uTexel.x, -uTexel.y)).r;
+  float rd = texture(uPrev, vUv + vec2( uTexel.x, -uTexel.y)).r;
+
+  // isotropic 9-point Laplacian => rings stay round instead of turning square
+  float lap = 0.5*(l+r+u+d) + 0.25*(lu+ru+ld+rd) - 3.0*h;
+
+  float nh = (2.0*h - hp) + uC2*lap + uVisc*lap;
+  nh *= uDamp;
+
+  for(int i=0;i<8;i++){
+    if(i >= uDropCount) break;
+    vec4 dp = uDrops[i];
+    vec2 dv = (vUv - dp.xy) * uAspect;
+    float u = length(dv) / dp.z;
+    if(u > 3.2) continue;
+    // Oscillating wave packet: the linear wave equation is non-dispersive, so the
+    // ring train has to be baked into the source. Gaussian envelope => no corners, no crater.
+    float g = cos(u * 3.14159265 * uRings) * exp(-1.15 * u * u);
+    nh -= dp.w * g;
+  }
+
+  // absorbing border: keeps waves from reflecting off the screen edges
+  float e = smoothstep(0.0, 0.16, min(min(vUv.x,1.0-vUv.x), min(vUv.y,1.0-vUv.y)));
+  nh *= mix(0.90, 1.0, e);
+
+  outH = vec2(clamp(nh,-8.0,8.0), h);
+}`;
+
+/* ---------------- 2) RENDER ---------------- */
+const FS_DRAW = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 frag;
+
+uniform sampler2D uSim, uBg;
+uniform vec2  uSimTexel, uRes, uBgScale, uBgOff;
+uniform float uHeight, uRefract, uEmboss, uSpec, uChroma, uOpacity, uWarp, uTime;
+uniform vec3  uLight;
+
+float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
+float vnoise(vec2 p){
+  vec2 i=floor(p), f=fract(p), w=f*f*(3.0-2.0*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),w.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),w.x), w.y);
+}
+float fbm(vec2 p){ return 0.6*vnoise(p)+0.3*vnoise(p*2.07)+0.1*vnoise(p*4.13); }
+vec3 bg(vec2 uv){ return texture(uBg, clamp(uv,0.0,1.0)*uBgScale + uBgOff).rgb; }
+
+void main(){
+  vec2 t = uSimTexel;
+
+  // organic warp: bend the height field slightly with low-frequency noise
+  vec2 suv = vUv;
+  if(uWarp > 0.001){
+    float n1 = fbm(vUv*3.4 + uTime*0.030);
+    float n2 = fbm(vUv*3.4 + 17.3 - uTime*0.024);
+    suv += (vec2(n1,n2)-0.5) * uWarp * 0.020;
+  }
+
+  float hl = texture(uSim, suv + vec2(-t.x*1.5, 0.0)).r;
+  float hr = texture(uSim, suv + vec2( t.x*1.5, 0.0)).r;
+  float hd = texture(uSim, suv + vec2(0.0, -t.y*1.5)).r;
+  float hu = texture(uSim, suv + vec2(0.0,  t.y*1.5)).r;
+
+  vec2 grad = tanh(vec2(hr-hl, hu-hd) * uHeight);   // clamp the slope => no artefacts
+  vec3 n = normalize(vec3(-grad, 1.0));
+  vec3 L = normalize(uLight);
+
+  // --- refraction: sample the background offset along the surface normal ---
+  vec2 off = n.xy * uRefract / uRes;
+  vec3 col;
+  if(uChroma > 0.002){
+    float k = uChroma*0.35;
+    col.r = bg(vUv + off*(1.0+k)).r;
+    col.g = bg(vUv + off).g;
+    col.b = bg(vUv + off*(1.0-k)).b;
+  } else col = bg(vUv + off);
+
+  // --- emboss: difference against a flat surface => still areas stay untouched ---
+  float diff = tanh((dot(n,L) - L.z) * 2.2) * 0.5;
+  col *= clamp(1.0 + diff*uEmboss, 0.12, 2.4);
+  col += diff * uEmboss * 0.04;
+
+  // --- specular highlight, only where there is slope ---
+  vec3 H = normalize(L + vec3(0.0,0.0,1.0));
+  float s = pow(max(dot(n,H),0.0), 110.0) * smoothstep(0.02, 0.22, length(grad));
+  col += s * uSpec;
+
+  frag = vec4(mix(bg(vUv), col, uOpacity), 1.0);
+}`;
+
+const SIM = prog(FS_SIM), DRAW = prog(FS_DRAW);
+const vao = gl.createVertexArray();
+
+/* ---------------- ping-pong targets ---------------- */
+let simW=1, simH=1, rt=[null,null], cur=0;
+function mkRT(w,h){
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RG32F,w,h,0,gl.RG,gl.FLOAT,null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, SIM_FILTER);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, SIM_FILTER);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const fb = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return {tex, fb};
+}
+function allocSim(){
+  for(const r of rt) if(r){ gl.deleteTexture(r.tex); gl.deleteFramebuffer(r.fb); }
+  const a = cv.width / cv.height, g = Math.round(S.grid);
+  if(a >= 1){ simW = g; simH = Math.max(64, Math.round(g/a)); }
+  else      { simH = g; simW = Math.max(64, Math.round(g*a)); }
+  rt = [mkRT(simW,simH), mkRT(simW,simH)];
+  gl.clearColor(0,0,0,0);
+  for(const r of rt){ gl.bindFramebuffer(gl.FRAMEBUFFER, r.fb); gl.clear(gl.COLOR_BUFFER_BIT); }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+
+/* ---------------- background texture ---------------- */
+const bgTex = gl.createTexture();
+let bgW=16, bgH=16;
+gl.bindTexture(gl.TEXTURE_2D, bgTex);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+function uploadBg(src){
+  gl.bindTexture(gl.TEXTURE_2D, bgTex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  bgW = src.width||src.naturalWidth; bgH = src.height||src.naturalHeight;
+  wake();
+}
+function defaultWallpaper(){
+  const c=document.createElement('canvas'); c.width=1920; c.height=1200;
+  const x=c.getContext('2d');
+  x.fillStyle='#0d1420'; x.fillRect(0,0,c.width,c.height);
+  x.globalCompositeOperation='lighter';
+  for(const [px,py,r,col] of [[0.20,0.22,900,'#2a5aa8'],[0.80,0.18,820,'#7a3f9d'],
+                              [0.62,0.80,960,'#12708a'],[0.10,0.84,760,'#1d3f6e'],
+                              [0.46,0.48,640,'#3f86c9']]){
+    const g=x.createRadialGradient(px*c.width,py*c.height,0,px*c.width,py*c.height,r);
+    g.addColorStop(0,col); g.addColorStop(1,'rgba(0,0,0,0)');
+    x.fillStyle=g; x.fillRect(0,0,c.width,c.height);
+  }
+  x.globalCompositeOperation='source-over';
+  // light grain: refraction needs some texture to be visible at all
+  const id=x.getImageData(0,0,c.width,c.height), p=id.data;
+  for(let i=0;i<p.length;i+=4){ const n=(Math.random()-0.5)*10; p[i]+=n; p[i+1]+=n; p[i+2]+=n; }
+  x.putImageData(id,0,0);
+  return c;
+}
+uploadBg(defaultWallpaper());
+
+/* ---------------- sizing ---------------- */
+function resize(){
+  const dpr = Math.min(window.devicePixelRatio||1, 2);
+  const w = Math.max(2,Math.round(innerWidth*dpr)), h = Math.max(2,Math.round(innerHeight*dpr));
+  if(cv.width!==w || cv.height!==h){ cv.width=w; cv.height=h; allocSim(); }
+  wake();
+}
+addEventListener('resize', resize);
+function coverFit(){
+  const ca=cv.width/cv.height, ia=bgW/bgH;
+  let sx=1, sy=1;
+  if(ia > ca) sx = ca/ia; else sy = ia/ca;
+  return [sx, sy, (1-sx)*0.5, (1-sy)*0.5];
+}
+
+/* ---------------- drops ----------------
+   A drop is spread over several sub-steps instead of a single frame,
+   so there is no instant jump and no black crater in the centre. */
+const DROP_STEPS = 8;
+const drops = [];
+function drop(u, v, mul){
+  drops.push({x:u, y:v, r:S.rad, w:S.amp*(mul||1), i:0});
+  if(drops.length > 8) drops.shift();
+  wake();
+}
+function activeDrops(){
+  const out = [];
+  for(let k=drops.length-1; k>=0; k--){
+    const d = drops[k];
+    const env = Math.sin(Math.PI*(d.i+0.5)/DROP_STEPS) / (DROP_STEPS*0.5);  // half-sine envelope
+    out.push([d.x, d.y, d.r, d.w*env]);
+    if(++d.i >= DROP_STEPS) drops.splice(k,1);
+  }
+  return out.slice(0,8);
+}
+function onPress(cx, cy){ drop(cx/innerWidth, 1 - cy/innerHeight, 1); }
+cv.addEventListener('pointerdown', e => onPress(e.clientX, e.clientY));
+// some Lively versions forward the raw mouse event to the document
+document.addEventListener('mousedown', e => { if(e.target === document.body) onPress(e.clientX, e.clientY); });
+// Lively's dedicated bridge, when present (normalised 0-1 coordinates)
+window.livelyMouseDown = function(x, y){ drop(x, 1-y, 1); };
+
+/* ---------------- simulation step ---------------- */
+const dropBuf = new Float32Array(32);
+let acc = 0;
+function simStep(dt){
+  gl.useProgram(SIM.p);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, rt[1-cur].fb);
+  gl.viewport(0,0,simW,simH);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, rt[cur].tex);
+  gl.uniform1i(SIM.u.uPrev, 0);
+  gl.uniform2f(SIM.u.uTexel, 1/simW, 1/simH);
+  gl.uniform1f(SIM.u.uC2, C2);
+  gl.uniform1f(SIM.u.uVisc, VISC);
+  gl.uniform1f(SIM.u.uRings, S.rings);
+  // damping is defined in seconds => decay time stays constant when step rate changes
+  gl.uniform1f(SIM.u.uDamp, Math.exp(-dt / Math.max(0.05, S.tau)));
+  gl.uniform2f(SIM.u.uAspect, simW/simH, 1.0);
+  const ds = activeDrops();
+  gl.uniform1i(SIM.u.uDropCount, ds.length);
+  if(ds.length){
+    for(let i=0;i<ds.length;i++){
+      dropBuf[i*4]=ds[i][0]; dropBuf[i*4+1]=ds[i][1]; dropBuf[i*4+2]=ds[i][2]; dropBuf[i*4+3]=ds[i][3];
+    }
+    gl.uniform4fv(SIM.u.uDrops, dropBuf);
+  }
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  cur = 1 - cur;
+}
+
+/* ---------------- main loop ---------------- */
+function wake(){ lastActivity = performance.now(); if(!running){ running=true; requestAnimationFrame(loop); } }
+
+function loop(now){
+  if(!running) return;
+  requestAnimationFrame(loop);
+
+  if(now - lastFrame < 1000/S.fpsc - 0.7) return;
+  const dtReal = lastFrame ? Math.min(now - lastFrame, 200) : 16.7;
+  lastFrame = now;
+
+  frames++;
+  if(now - fpsT > 500){
+    document.getElementById('fps').textContent =
+      Math.round(frames*1000/(now-fpsT))+'fps · '+simW+'×'+simH;
+    frames=0; fpsT=now;
+  }
+
+  gl.bindVertexArray(vao);
+
+  // fixed-step simulation; step rate scales with grid size
+  // => "spread speed" and wavelength look the same at every resolution
+  const rate = S.spd * (simW>simH ? simW : simH) / REF_GRID;
+  const stepDt = 1 / rate;
+  acc += dtReal/1000;
+  let steps = 0;
+  const maxSteps = 10;
+  while(acc >= stepDt && steps < maxSteps){ simStep(stepDt); acc -= stepDt; steps++; }
+  if(steps === maxSteps) acc = 0;                 // birikmeyi engelle
+  if(steps === 0 && drops.length) simStep(stepDt); // never let a drop get dropped
+
+  // render
+  gl.useProgram(DRAW.p);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0,0,cv.width,cv.height);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, rt[cur].tex);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, bgTex);
+  gl.uniform1i(DRAW.u.uSim,0); gl.uniform1i(DRAW.u.uBg,1);
+  gl.uniform2f(DRAW.u.uSimTexel, 1/simW, 1/simH);
+  gl.uniform2f(DRAW.u.uRes, cv.width, cv.height);
+  const cf = coverFit();
+  gl.uniform2f(DRAW.u.uBgScale, cf[0], cf[1]);
+  gl.uniform2f(DRAW.u.uBgOff,   cf[2], cf[3]);
+  gl.uniform1f(DRAW.u.uHeight,  S.hs * 2.2 * (simW>simH?simW:simH) / REF_GRID);
+  gl.uniform1f(DRAW.u.uRefract, S.ref);
+  gl.uniform1f(DRAW.u.uEmboss,  S.emb);
+  gl.uniform1f(DRAW.u.uSpec,    S.spc);
+  gl.uniform1f(DRAW.u.uChroma,  S.chr);
+  gl.uniform1f(DRAW.u.uOpacity, S.opa);
+  gl.uniform1f(DRAW.u.uWarp,    S.wrp);
+  gl.uniform1f(DRAW.u.uTime,    (now-tStart)/1000);
+  const a = S.lit*Math.PI/180;
+  gl.uniform3f(DRAW.u.uLight, Math.cos(a)*0.60, Math.sin(a)*0.60, 0.80);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  if(now - lastActivity > S.idl*1000) running = false;   // idle sleep: 0% GPU
+}
+
+/* ---------------- auto drop ---------------- */
+let autoTimer=null;
+function toggleAuto(on){
+  document.getElementById('auto').classList.toggle('on', on);
+  if(autoTimer){ clearInterval(autoTimer); autoTimer=null; }
+  if(on) autoTimer = setInterval(()=>drop(0.1+Math.random()*0.8, 0.1+Math.random()*0.8, 0.6), 2600);
+}
+
+/* ---------------- UI ---------------- */
+const IDS = ['amp','rad','rings','spd','tau','wrp','ref','emb','spc','chr','hs','lit','opa','grid','fpsc','idl'];
+const FMT = {
+  spd:v=>Math.round(v)+'/s', rings:v=>v.toFixed(1), tau:v=>v.toFixed(1)+' s', ref:v=>Math.round(v)+' px',
+  lit:v=>Math.round(v)+'°', opa:v=>Math.round(v*100)+'%', grid:v=>Math.round(v)+' px',
+  fpsc:v=>Math.round(v)+' fps', idl:v=>Math.round(v)+' s', rad:v=>v.toFixed(3)
+};
+function syncUI(){
+  for(const id of IDS){
+    const el=document.getElementById(id); if(!el) continue;
+    el.value = S[id];
+    const lab=document.getElementById('v_'+id);
+    if(lab) lab.textContent = FMT[id] ? FMT[id](+S[id]) : (+S[id]).toFixed(2);
+  }
+}
+for(const id of IDS){
+  const el=document.getElementById(id); if(!el) continue;
+  el.addEventListener('input', ()=>{
+    S[id] = parseFloat(el.value);
+    const lab=document.getElementById('v_'+id);
+    if(lab) lab.textContent = FMT[id] ? FMT[id](S[id]) : S[id].toFixed(2);
+    if(id==='grid') allocSim();
+    wake();
+  });
+}
+document.querySelectorAll('.presets button').forEach(b=>{
+  b.addEventListener('click', ()=>{ Object.assign(S, PRESETS[b.dataset.p]); allocSim(); syncUI(); wake(); drop(0.42,0.58,1); });
+});
+document.getElementById('reset').addEventListener('click', ()=>{ Object.assign(S, DEFAULTS); allocSim(); syncUI(); wake(); });
+document.getElementById('auto').addEventListener('click', e=>toggleAuto(!e.target.classList.contains('on')));
+document.getElementById('copy').addEventListener('click', async ()=>{
+  const b=document.getElementById('copy');
+  try{ await navigator.clipboard.writeText(JSON.stringify(S,null,2)); b.textContent='Copied ✓'; }
+  catch{ b.textContent='Clipboard unavailable'; }
+  setTimeout(()=>b.textContent='Copy settings',1400);
+});
+function loadFile(f){
+  if(!f || !/^image\//.test(f.type)) return;
+  const img=new Image();
+  img.onload = ()=>{ uploadBg(img); URL.revokeObjectURL(img.src); };
+  img.src = URL.createObjectURL(f);
+}
+document.getElementById('file').addEventListener('change', e=>loadFile(e.target.files[0]));
+addEventListener('dragover', e=>e.preventDefault());
+addEventListener('drop', e=>{ e.preventDefault(); loadFile(e.dataTransfer.files[0]); });
+
+const panel=document.getElementById('panel'), tgl=document.getElementById('tgl');
+function setPanel(show){ panel.classList.toggle('hid', !show); tgl.classList.toggle('show', !show); }
+document.getElementById('close').addEventListener('click', ()=>setPanel(false));
+tgl.addEventListener('click', ()=>setPanel(true));
+addEventListener('keydown', e=>{ if(e.key==='h'||e.key==='H') setPanel(panel.classList.contains('hid')); });
+
+/* ---------------- Lively Wallpaper bridge ----------------
+   Lively calls this function once per setting defined in LivelyProperties.json.
+   Desktop mouse input arrives through livelyMouseDown. */
+/* Lively sliders return integers, so the JSON uses integer ranges and we
+   scale them back down here. */
+const LIVELY_SCALE = {amp:100, rad:1000, rings:10, tau:10, wrp:100, emb:100, spc:100, chr:100, hs:100, opa:100};
+let livelyDetected = false;
+
+window.livelyPropertyListener = function(name, val){
+  if(!livelyDetected){                 // running on the desktop: hide the settings panel
+    livelyDetected = true;
+    setPanel(false);
+    document.getElementById('tgl').style.display = 'none';
+    document.body.style.cursor = 'default';
+    cv.style.cursor = 'default';
+  }
+  if(name === 'preset'){
+    const k = Object.keys(PRESETS)[val|0];
+    if(k){ Object.assign(S, PRESETS[k]); allocSim(); syncUI(); wake(); }
+    return;
+  }
+  if(name in S){
+    const v = (typeof val === 'number') ? val : parseFloat(val);
+    if(!isFinite(v)) return;
+    S[name] = LIVELY_SCALE[name] ? v/LIVELY_SCALE[name] : v;
+    if(name === 'grid') allocSim();
+    syncUI(); wake();
+  }
+};
+window.livelyWallpaperPlaybackChanged = function(d){
+  const paused = (d && (d.IsPaused ?? d.isPaused)) || false;
+  if(paused){ running = false; } else { wake(); }
+};
+/* Background: use window.BG_DATA = "data:image/jpeg;base64,..." from bg.js when present.
+   Loading a plain file into a WebGL texture under file:// is blocked by CORS;
+   a data URL counts as same-origin, so it works cleanly. */
+(function loadEmbeddedBg(){
+  if(typeof window.BG_DATA !== 'string' || window.BG_DATA.length < 32) return;
+  const img = new Image();
+  img.onload  = ()=>uploadBg(img);
+  img.onerror = ()=>console.warn('bg.js could not be loaded');
+  img.src = window.BG_DATA;
+})();
+
+/* ---------------- boot ---------------- */
+resize(); syncUI();
+setTimeout(()=>drop(0.42, 0.60, 1), 350);
+</script>
+</body>
+</html>

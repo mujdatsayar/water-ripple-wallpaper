@@ -1,0 +1,28 @@
+{
+  "lblWave": { "type": "label", "value": "Wave" },
+  "preset": {
+    "type": "dropdown", "text": "Preset", "value": 1,
+    "items": ["Reference", "Soft", "Wet", "Calm"],
+    "help": "Pick a preset first, then fine-tune it with the sliders below."
+  },
+  "amp":   { "type": "slider", "text": "Wave strength",     "value": 42,  "min": 2,   "max": 150,  "step": 1, "help": "Height of the wave produced by a click." },
+  "rad":   { "type": "slider", "text": "Drop size",         "value": 55,  "min": 10,  "max": 160,  "step": 1, "help": "Diameter of the drop. Larger = wider, softer rings." },
+  "rings": { "type": "slider", "text": "Ring count",        "value": 30,  "min": 10,  "max": 60,   "step": 1, "help": "How many concentric rings a single click creates (10 = 1 ring)." },
+  "spd":   { "type": "slider", "text": "Spread speed",      "value": 60,  "min": 20,  "max": 240,  "step": 1, "help": "How fast the wave travels outwards." },
+  "tau":   { "type": "slider", "text": "Decay time",        "value": 38,  "min": 4,   "max": 150,  "step": 1, "help": "How many seconds the wave takes to fade out (10 = 1 second)." },
+  "wrp":   { "type": "slider", "text": "Organic warp",      "value": 40,  "min": 0,   "max": 100,  "step": 1, "help": "Bends the rings slightly so they feel natural instead of perfectly circular." },
+
+  "lblLook": { "type": "label", "value": "Look" },
+  "ref":   { "type": "slider", "text": "Refraction",        "value": 34,  "min": 0,   "max": 140,  "step": 1, "help": "How far the wallpaper is distorted, as if seen under water (pixels)." },
+  "emb":   { "type": "slider", "text": "Emboss / shading",  "value": 100, "min": 0,   "max": 250,  "step": 1, "help": "Light and shadow contrast along the wave crests." },
+  "spc":   { "type": "slider", "text": "Specular",          "value": 28,  "min": 0,   "max": 150,  "step": 1, "help": "Wet-looking highlights on the wave peaks." },
+  "chr":   { "type": "slider", "text": "Chromatic aberration", "value": 14, "min": 0, "max": 100,  "step": 1, "help": "Prism effect. Higher values strengthen the glass/water feel." },
+  "hs":    { "type": "slider", "text": "Surface hardness",  "value": 120, "min": 15,  "max": 400,  "step": 1, "help": "Overall sharpness of the waves." },
+  "lit":   { "type": "slider", "text": "Light angle",       "value": 115, "min": 0,   "max": 360,  "step": 1, "help": "Direction the shadows fall from (degrees)." },
+  "opa":   { "type": "slider", "text": "Effect opacity",    "value": 100, "min": 0,   "max": 100,  "step": 1, "help": "How strongly the effect blends into the wallpaper." },
+
+  "lblPerf": { "type": "label", "value": "Performance" },
+  "grid":  { "type": "slider", "text": "Detail",            "value": 768, "min": 256, "max": 1152, "step": 64, "help": "Simulation grid. Higher = finer rings, more GPU load." },
+  "fpsc":  { "type": "slider", "text": "FPS cap",           "value": 60,  "min": 24,  "max": 144,  "step": 1, "help": "Upper frame-rate limit. 30-60 is recommended on laptops." },
+  "idl":   { "type": "slider", "text": "Idle sleep",        "value": 12,  "min": 1,   "max": 30,   "step": 1, "help": "Seconds after the waves stop before rendering halts completely (0% GPU)." }
+}
